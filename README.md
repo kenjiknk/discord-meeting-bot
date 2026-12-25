@@ -1,139 +1,99 @@
-# Discord Meeting Bot
+# discord-meeting-bot
 
-Bot para gravar calls do Discord, transcrever em tempo real usando Whisper e gerar um `.jsonl` ao final para resumo automático via Claude Code.
+![Three sound waves, one per person, drawn in dots](docs/banner.png)
 
-## O que faz
+Records a Discord call, each person on a separate track, and writes down what they
+say while they talk. The transcription runs on your own computer, with
+[Whisper](https://github.com/SYSTRAN/faster-whisper).
 
-- Entra no canal de voz e captura o áudio de cada participante separadamente
-- Transcreve a cada 20 segundos e posta no canal de texto configurado
-- Ao encerrar, gera um arquivo `.jsonl` pronto para o Claude Code resumir a reunião
-- Para automaticamente quando o canal de voz esvazia
+> **Unfinished.** It works, but I am still changing it. Its messages on Discord are
+> in Portuguese, and so is the transcription by default.
 
-## Requisitos
+## What it does
 
-- Python 3.11+
-- [ffmpeg](https://ffmpeg.org/) instalado no sistema
-- Token de bot Discord com as permissões abaixo
-- ~4 GB de RAM livre para o modelo Whisper `large-v3`
+- Joins your voice channel and records each person separately, so the transcript
+  knows who said what.
+- Opens a thread and posts the transcript there as the call goes on.
+- Stops by itself when everyone leaves.
+- At the end, posts a `.jsonl` file ready to be summarised by Claude.
 
-## Instalação
+In the thread it looks like this (invented example):
 
-```bash
-git clone https://github.com/kenjiknk/discord-meeting-bot
-cd discord-meeting-bot
-
-python -m venv .venv
-source .venv/bin/activate
-
-pip install -r requirements.txt
+```
+🔴 Gravação iniciada — 12/03/2026 19:30 | Canal: Geral
+🎙️ Ana: a gente fecha a lista de tarefas hoje?
+🎙️ Bruno: fecha, só falta dividir quem faz o quê.
+⚫ Gravação encerrada — 12/03/2026 19:30 | 2 participante(s)
 ```
 
-## Configuração
+Tell everyone in the call before you record. In many places the law requires it.
 
-### 1. Criar o bot no Discord
+## Install
 
-1. Acesse [discord.com/developers/applications](https://discord.com/developers/applications)
-2. **New Application** → dê um nome
-3. Vá em **Bot** → **Reset Token** → copie o token
-4. Em **Bot**, ative:
-   - `SERVER MEMBERS INTENT`
-   - `MESSAGE CONTENT INTENT`
-5. Em **OAuth2 → URL Generator**, selecione:
-   - Scopes: `bot`, `applications.commands`
-   - Bot Permissions: `Connect`, `Speak`, `Send Messages`, `Attach Files`, `Read Message History`
-6. Use a URL gerada para adicionar o bot ao seu servidor
+You need Python 3.11 or newer, git, and about 4 GB of free memory for the default
+model.
 
-### 2. Configurar o `.env`
-
-```bash
+```sh
+git clone https://github.com/kenjiknk/discord-meeting-bot
+cd discord-meeting-bot
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
 cp .env.example .env
 ```
 
-Edite o `.env`:
+### Create the bot on Discord
 
-```env
-DISCORD_TOKEN=seu_token_aqui
+1. In the [developer portal](https://discord.com/developers/applications), choose
+   **New Application**.
+2. Under **Bot**, reset the token and paste it into `.env` as `DISCORD_TOKEN`.
+3. Still under **Bot**, turn on **Message Content Intent**.
+4. Under **OAuth2 > URL Generator**, select the scopes `bot` and
+   `applications.commands`, and the permissions View Channels, Connect, Send
+   Messages, Create Public Threads, Send Messages in Threads, Attach Files and Read
+   Message History.
+5. Open the generated URL to add the bot to your server.
 
-# ID do canal de texto onde a transcrição e o .jsonl serão postados
-# Botão direito no canal → Copiar ID (requer Developer Mode ativado em Configurações → Avançado)
-SUMMARY_CHANNEL_ID=
+## Use
 
-# Para slash commands aparecerem instantaneamente durante desenvolvimento
-# (sem isso, leva até 1h para propagar globalmente)
-# Botão direito no servidor → Copiar ID
-TEST_GUILD_ID=
-```
-
-### 3. Ativar Developer Mode no Discord
-
-Configurações → Avançado → **Modo de Desenvolvedor** → ativar.
-
-Isso permite copiar IDs de canais e servidores com botão direito.
-
-## Uso
-
-### Iniciar o bot
-
-```bash
-source .venv/bin/activate
+```sh
 python bot.py
 ```
 
-### Comandos
+The first run downloads the Whisper model. Then join a voice channel and type:
 
-| Comando | Descrição |
-|---------|-----------|
-| `/record` | Entra no seu canal de voz e inicia a gravação |
-| `/stop` | Para a gravação e posta o `.jsonl` no canal |
-| `/status` | Mostra duração e participantes da gravação atual |
-| `/leave` | Para a gravação (se ativa) e sai do canal |
+| Command | What it does |
+|---|---|
+| `/record` | joins your channel and starts recording |
+| `/status` | shows how long it has been recording and how many people spoke |
+| `/stop` | stops and posts the `.jsonl` file |
+| `/leave` | stops, if recording, and leaves the channel |
 
-**Fluxo básico:**
-1. Entre em um canal de voz
-2. Digite `/record` em qualquer canal de texto
-3. O bot entra e começa a transcrever
-4. As transcrições aparecem a cada ~20s no canal configurado
-5. Digite `/stop` ao terminar — o bot posta o `.jsonl` no canal
+New commands can take up to an hour to show up on Discord. Set `TEST_GUILD_ID` to
+get them at once on your own server.
 
-### Gerar resumo com Claude Code
+To summarise a call with [Claude Code](https://claude.com/claude-code) and `jq`:
 
-Ao final da gravação, o bot posta o arquivo `.jsonl` no canal. Para gerar o resumo:
-
-```bash
-# Baixe o .jsonl postado pelo bot, depois execute:
+```sh
 claude -p "$(jq -r '.params.messages[0].content' meeting_YYYYMMDD_HHMMSS.jsonl)"
 ```
 
-Ou use o [Anthropic Batch API](https://docs.anthropic.com/pt/docs/build-with-claude/message-batches):
+Each call is also saved in `recordings/`, as `transcript.txt` and the same `.jsonl`.
 
-```bash
-claude api messages-batches create --file meeting_YYYYMMDD_HHMMSS.jsonl
-```
+## Settings
 
-## Variáveis de ambiente
+All in `.env`. Only the token is required.
 
-| Variável | Padrão | Descrição |
-|----------|--------|-----------|
-| `DISCORD_TOKEN` | — | Token do bot (obrigatório) |
-| `SUMMARY_CHANNEL_ID` | canal atual | ID do canal para transcrição e `.jsonl` |
-| `TEST_GUILD_ID` | — | ID do servidor para sync rápido de slash commands |
-| `WHISPER_MODEL` | `large-v3` | Modelo Whisper (`tiny`, `base`, `small`, `medium`, `large-v3`) |
-| `WHISPER_LANGUAGE` | `pt` | Idioma para transcrição |
-| `WHISPER_THREADS` | `8` | Threads de CPU para o Whisper |
-| `WHISPER_BATCH_SIZE` | `8` | Batch size da inferência |
-| `STREAM_CHUNK_SECS` | `20` | Intervalo em segundos entre transcrições |
-| `SAVE_WAV` | `false` | Salva `.wav` por participante após a gravação |
-
-## Estrutura das gravações
-
-Cada sessão cria um diretório em `recordings/`:
-
-```
-recordings/
-└── session_20260526_103000/
-    ├── transcript.txt              # transcrição bruta por participante
-    └── meeting_20260526_103000.jsonl  # input para o Claude Code
-```
+| Variable | Default | What it is |
+|---|---|---|
+| `DISCORD_TOKEN` | | the bot's token |
+| `SUMMARY_CHANNEL_ID` | the channel of the command | where to post the transcript |
+| `TEST_GUILD_ID` | | server that gets new commands at once |
+| `WHISPER_MODEL` | `large-v3` | `tiny`, `base`, `small`, `medium` or `large-v3`: smaller is faster and less accurate |
+| `WHISPER_LANGUAGE` | `pt` | language spoken in the call |
+| `WHISPER_THREADS` | `8` | processor threads for Whisper |
+| `STREAM_CHUNK_SECS` | `8` | seconds of audio in each transcribed piece |
+| `SAVE_WAV` | `false` | also save one `.wav` per person |
 
 ## License
 
