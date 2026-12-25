@@ -134,3 +134,7 @@ recordings/
     ├── transcript.txt              # transcrição bruta por participante
     └── meeting_20260526_103000.jsonl  # input para o Claude Code
 ```
+
+## License
+
+[GPL-3.0-or-later](LICENSE)
